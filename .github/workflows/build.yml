@@ -1,0 +1,52 @@
+name: Build HOT APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip project
+        run: |
+          Z=$(ls *.zip | head -n1)
+          mkdir src
+          unzip -q "$Z" -d src
+          D=$(dirname "$(find src -name settings.gradle.kts | head -n1)")
+          echo "PROJ=$D" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Build APK
+        run: |
+          cd "$PROJ"
+          gradle assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/HOT.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HOT-apk
+          path: HOT.apk
+
+      - name: Publish to Releases
+        uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: HOT build ${{ github.run_number }}
+          files: HOT.apk
+          make_latest: true
